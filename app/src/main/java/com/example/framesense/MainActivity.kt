@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.example.framesense.library.casualStand
+import com.example.framesense.library.Pose
+import com.example.framesense.pose.detection.MediaPipePoseDetector
+import com.example.framesense.pose.detection.toPose
 import com.example.framesense.pose.overlay.PoseOutline
 import com.example.framesense.ui.theme.FrameSenseTheme
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,13 +67,24 @@ fun CameraScreen() {
         if (!hasPermission) launcher.launch(Manifest.permission.CAMERA)
     }
 
+    var livePose by remember { mutableStateOf<Pose?>(null) }
+
     if (hasPermission) {
+        val detector = remember {
+            MediaPipePoseDetector(context) { result ->
+                livePose = result.people.firstOrNull()?.toPose()
+            }
+        }
+        DisposableEffect(Unit) { onDispose { detector.close() } }
+
         Box(modifier = Modifier.fillMaxSize()) {
-            CameraPreview(Modifier.fillMaxSize())
-            PoseOutline(
-                pose = casualStand,
-                modifier = Modifier.fillMaxSize()
+            CameraPreview(
+                modifier = Modifier.fillMaxSize(),
+                onFrame = detector::detect
             )
+            livePose?.let { pose ->
+                PoseOutline(pose = pose, modifier = Modifier.fillMaxSize())
+            }
         }
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -82,7 +99,10 @@ fun CameraScreen() {
 }
 
 @Composable
-fun CameraPreview(modifier: Modifier = Modifier) {
+fun CameraPreview(
+    modifier: Modifier = Modifier,
+    onFrame: (ImageProxy) -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = context as ComponentActivity
 
@@ -93,15 +113,28 @@ fun CameraPreview(modifier: Modifier = Modifier) {
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
                 val provider = providerFuture.get()
+
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
+
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+                    .also { a ->
+                        a.setAnalyzer(Executors.newSingleThreadExecutor()) { imageProxy ->
+                            onFrame(imageProxy)
+                        }
+                    }
+
                 try {
                     provider.unbindAll()
                     provider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_FRONT_CAMERA,
-                        preview
+                        preview,
+                        analysis
                     )
                 } catch (e: Exception) {
                     e.printStackTrace()
