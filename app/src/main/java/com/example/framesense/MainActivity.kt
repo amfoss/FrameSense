@@ -1,5 +1,19 @@
 package com.example.framesense
 
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.camera.core.ImageCaptureException
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import com.example.framesense.pose.matching.PoseMatcher
 import com.example.framesense.library.PoseRepository
 import android.Manifest
 import android.content.pm.PackageManager
@@ -11,6 +25,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -74,6 +89,7 @@ fun CameraScreen() {
     var frameAspect by remember { mutableStateOf(0.75f) }
 
     if (hasPermission) {
+        val imageCapture = remember { ImageCapture.Builder().build() }
         val detector = remember {
             MediaPipePoseDetector(context) { result ->
                 livePose = result.people.firstOrNull()?.toPose()
@@ -84,10 +100,50 @@ fun CameraScreen() {
         val poses = remember { PoseRepository(context).loadAll() }
         var poseIndex by remember { mutableStateOf(0) }
         val target = poses.getOrNull(poseIndex)
+        val config = LocalConfiguration.current
+        val screenAspect = config.screenWidthDp.toFloat() / config.screenHeightDp
+        val live = livePose
+        val match = if (target != null && live != null) {
+            PoseMatcher.match(target, screenAspect, live, frameAspect)
+        } else null
+        val isMatched = match?.matched == true
+        var held by remember { mutableStateOf(false) }
+        var countdown by remember { mutableStateOf<Int?>(null) }
+
+// 1) when matched, wait 1 second, then mark as held
+        LaunchedEffect(isMatched) {
+            if (isMatched) {
+                delay(1000)
+                held = true
+            } else {
+                held = false
+            }
+        }
+
+// 2) when held, count 3-2-1 and take the photo
+        LaunchedEffect(held) {
+            if (held) {
+                for (n in 3 downTo 1) {
+                    countdown = n
+                    delay(1000)
+                }
+                countdown = 0
+                takePhoto(context, imageCapture) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) "Photo saved!" else "Photo failed",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                countdown = null
+            }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             CameraPreview(
                 modifier = Modifier.fillMaxSize(),
+                imageCapture = imageCapture ,
                 onFrame = detector::detect
             )
             target?.let { pose ->
@@ -98,9 +154,18 @@ fun CameraScreen() {
                     pose = pose,
                     modifier = Modifier.fillMaxSize(),
                     frameAspect = frameAspect,
-                    matched = true
+                    matched = match?.matched == true)
+                }
+            countdown?.let { n ->
+                Text(
+                    text = if (n > 0) "$n" else "Click!",
+                    fontSize = 96.sp,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
+
+
             Button(
                 onClick = { if (poses.isNotEmpty()) poseIndex = (poseIndex + 1) % poses.size },
                 modifier = Modifier
@@ -109,6 +174,19 @@ fun CameraScreen() {
             ) {
                 Text(target?.name ?: "No poses")
             }
+            Text(
+                text = when {
+                    held -> "Held! Great"
+                    isMatched -> "Hold it..."
+                    match == null -> "Step into the frame"
+                    match.matched -> "Pose matched!"
+                    else -> "Adjust: ${match.worstJoint} (${match.worstDiff.toInt()}° off)"
+                },
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+            )
         }
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -125,6 +203,7 @@ fun CameraScreen() {
 @Composable
 fun CameraPreview(
     modifier: Modifier = Modifier,
+    imageCapture: ImageCapture,
     onFrame: (ImageProxy) -> Unit
 ) {
     val context = LocalContext.current
@@ -158,13 +237,43 @@ fun CameraPreview(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_FRONT_CAMERA,
                         preview,
-                        analysis
+                        analysis,
+                        imageCapture
                     )
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
             }, ContextCompat.getMainExecutor(ctx))
             previewView
+        }
+    )
+}
+fun takePhoto(context: Context, imageCapture: ImageCapture, onDone: (Boolean) -> Unit) {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "FrameSense_${System.currentTimeMillis()}.jpg")
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+        if (Build.VERSION.SDK_INT >= 29) {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/FrameSense")
+        }
+    }
+
+    val options = ImageCapture.OutputFileOptions.Builder(
+        context.contentResolver,
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        values
+    ).build()
+
+    imageCapture.takePicture(
+        options,
+        ContextCompat.getMainExecutor(context),
+        object : ImageCapture.OnImageSavedCallback {
+            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                onDone(true)
+            }
+
+            override fun onError(exception: ImageCaptureException) {
+                onDone(false)
+            }
         }
     )
 }
