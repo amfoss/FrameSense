@@ -1,5 +1,6 @@
 package com.example.framesense
 
+import com.example.framesense.library.PoseRepository
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -17,6 +18,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.framesense.library.Pose
@@ -68,22 +71,43 @@ fun CameraScreen() {
     }
 
     var livePose by remember { mutableStateOf<Pose?>(null) }
+    var frameAspect by remember { mutableStateOf(0.75f) }
 
     if (hasPermission) {
         val detector = remember {
             MediaPipePoseDetector(context) { result ->
                 livePose = result.people.firstOrNull()?.toPose()
+                frameAspect = result.imageWidth.toFloat() / result.imageHeight
             }
         }
         DisposableEffect(Unit) { onDispose { detector.close() } }
+        val poses = remember { PoseRepository(context).loadAll() }
+        var poseIndex by remember { mutableStateOf(0) }
+        val target = poses.getOrNull(poseIndex)
 
         Box(modifier = Modifier.fillMaxSize()) {
             CameraPreview(
                 modifier = Modifier.fillMaxSize(),
                 onFrame = detector::detect
             )
-            livePose?.let { pose ->
+            target?.let { pose ->
                 PoseOutline(pose = pose, modifier = Modifier.fillMaxSize())
+            }
+            livePose?.let { pose ->
+                PoseOutline(
+                    pose = pose,
+                    modifier = Modifier.fillMaxSize(),
+                    frameAspect = frameAspect,
+                    matched = true
+                )
+            }
+            Button(
+                onClick = { if (poses.isNotEmpty()) poseIndex = (poseIndex + 1) % poses.size },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(24.dp)
+            ) {
+                Text(target?.name ?: "No poses")
             }
         }
     } else {

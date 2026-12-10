@@ -29,7 +29,7 @@ class MediaPipePoseDetector(
             .setBaseOptions(baseOptions)
             .setRunningMode(RunningMode.LIVE_STREAM)
             .setNumPoses(1)
-            .setResultListener { result, _ -> handleResult(result) }
+            .setResultListener { result, input -> handleResult(result, input.width, input.height) }
             .setErrorListener { e -> Log.e("PoseDetector", "MediaPipe error", e) }
             .build()
 
@@ -57,11 +57,11 @@ class MediaPipePoseDetector(
         landmarker.detectAsync(BitmapImageBuilder(upright).build(), frameTime)
     }
 
-    private fun handleResult(result: PoseLandmarkerResult) {
+    private fun handleResult(result: PoseLandmarkerResult, width: Int, height: Int) {
         val people = result.landmarks().map { person ->
             person.map { lm -> Landmark(lm.x(), lm.y(), lm.visibility().orElse(0f)) }
         }
-        onResult(PoseResult(people, result.timestampMs()))
+        onResult(PoseResult(people, result.timestampMs(), width, height))
     }
 
     override fun close() {

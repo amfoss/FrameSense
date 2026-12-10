@@ -1,0 +1,21 @@
+{
+  "id": "casual-stand-01",
+  "name": "Casual Stand",
+  "tip": "Left arm relaxed, right hand on your hip",
+  "tags": { "people": "solo", "style": "casual", "place": ["cafe", "street"] },
+  "points": {
+    "nose": { "x": 0.50, "y": 0.20 },
+    "leftShoulder": { "x": 0.40, "y": 0.32 },
+    "rightShoulder": { "x": 0.60, "y": 0.32 },
+    "leftElbow": { "x": 0.32, "y": 0.45 },
+    "rightElbow": { "x": 0.72, "y": 0.46 },
+    "leftWrist": { "x": 0.30, "y": 0.58 },
+    "rightWrist": { "x": 0.60, "y": 0.57 },
+    "leftHip": { "x": 0.44, "y": 0.58 },
+    "rightHip": { "x": 0.56, "y": 0.58 },
+    "leftKnee": { "x": 0.43, "y": 0.76 },
+    "rightKnee": { "x": 0.57, "y": 0.76 },
+    "leftAnkle": { "x": 0.42, "y": 0.93 },
+    "rightAnkle": { "x": 0.58, "y": 0.93 }
+  }
+}

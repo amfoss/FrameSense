@@ -6,7 +6,11 @@ data class PosePoint(val x: Float, val y: Float)
 data class Pose(
     val id: String,
     val name: String,
-    val points: Map<String, PosePoint>
+    val points: Map<String, PosePoint>,
+    val tip: String = "",
+    val people: String = "solo",
+    val style: String = "",
+    val places: List<String> = emptyList()
 )
 
 // "left" and "right" mean the side of the screen for now.
