@@ -99,6 +99,7 @@ fun CameraScreen() {
     var frameAspect by remember { mutableStateOf(0.75f) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     var showLibrary by remember { mutableStateOf(true) }
+    var showHome by remember { mutableStateOf(true) }
     var detailIndex by remember { mutableStateOf<Int?>(null) }
 
 
@@ -240,6 +241,7 @@ fun CameraScreen() {
                             held = false
                         }) { Text("Try Again") }
                     }
+
                 }
             }
             Button(
@@ -268,6 +270,9 @@ fun CameraScreen() {
                         onBack = { detailIndex = null }
                     )
                 }
+            }
+            if (showHome) {
+                HomeScreen { showHome = false }
             }
         }
     } else {
