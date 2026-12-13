@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.example.framesense.library.LibraryScreen
 import com.example.framesense.library.Pose
 import com.example.framesense.library.PoseRecorder
 import com.example.framesense.pose.detection.MediaPipePoseDetector
@@ -95,6 +96,7 @@ fun CameraScreen() {
     var livePose by remember { mutableStateOf<Pose?>(null) }
     var frameAspect by remember { mutableStateOf(0.75f) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var showLibrary by remember { mutableStateOf(true) }
 
     if (hasPermission) {
         val imageCapture = remember { ImageCapture.Builder().build() }
@@ -241,6 +243,20 @@ fun CameraScreen() {
                             held = false
                         }) { Text("Try Again") }
                     }
+                }
+            }
+            Button(
+                onClick = { showLibrary = true },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+            ) {
+                Text("Library")
+            }
+            if (showLibrary) {
+                LibraryScreen(poses = poses) { index ->
+                    poseIndex = index
+                    showLibrary = false
                 }
             }
         }
