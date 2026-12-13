@@ -16,8 +16,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.example.framesense.pose.matching.PoseMatcher
 import com.example.framesense.library.PoseRepository
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -30,9 +33,12 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -50,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.framesense.library.Pose
+import com.example.framesense.library.PoseRecorder
 import com.example.framesense.pose.detection.MediaPipePoseDetector
 import com.example.framesense.pose.detection.toPose
 import com.example.framesense.pose.overlay.PoseOutline
@@ -87,6 +94,7 @@ fun CameraScreen() {
 
     var livePose by remember { mutableStateOf<Pose?>(null) }
     var frameAspect by remember { mutableStateOf(0.75f) }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
 
     if (hasPermission) {
         val imageCapture = remember { ImageCapture.Builder().build() }
@@ -109,6 +117,7 @@ fun CameraScreen() {
         val isMatched = match?.matched == true
         var held by remember { mutableStateOf(false) }
         var countdown by remember { mutableStateOf<Int?>(null) }
+        var photoUri by remember { mutableStateOf<Uri?>(null) }
 
 // 1) when matched, wait 1 second, then mark as held
         LaunchedEffect(isMatched) {
@@ -128,12 +137,12 @@ fun CameraScreen() {
                     delay(1000)
                 }
                 countdown = 0
-                takePhoto(context, imageCapture) { ok ->
-                    Toast.makeText(
-                        context,
-                        if (ok) "Photo saved!" else "Photo failed",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                takePhoto(context, imageCapture) { uri ->
+                    if (uri != null) {
+                        photoUri = uri
+                    } else {
+                        Toast.makeText(context, "Photo failed", Toast.LENGTH_SHORT).show()
+                    }
                 }
             } else {
                 countdown = null
@@ -187,6 +196,53 @@ fun CameraScreen() {
                     .align(Alignment.TopCenter)
                     .padding(top = 48.dp)
             )
+            Button(
+                onClick = {
+                    val p = livePose
+                    if (p != null) {
+                        val screenPose = PoseRecorder.toScreenSpace(p, frameAspect, screenAspect)
+                        val json = PoseRecorder.toJson(
+                            screenPose,
+                            "new-pose-${System.currentTimeMillis()}",
+                            "New pose"
+                        )
+                        Log.d("RECORD", json)
+                        Toast.makeText(context, "Pose recorded", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+            ) {
+                Text("Rec")
+            }
+            photoUri?.let { uri ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.85f))
+                ) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("Photo saved!", color = Color.White, fontSize = 28.sp)
+                        Spacer(Modifier.height(24.dp))
+                        Button(onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "image/jpeg")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(intent)
+                        }) { Text("View Photo") }
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = {
+                            photoUri = null
+                            held = false
+                        }) { Text("Try Again") }
+                    }
+                }
+            }
         }
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -248,7 +304,7 @@ fun CameraPreview(
         }
     )
 }
-fun takePhoto(context: Context, imageCapture: ImageCapture, onDone: (Boolean) -> Unit) {
+fun takePhoto(context: Context, imageCapture: ImageCapture, onDone: (Uri?) -> Unit) {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, "FrameSense_${System.currentTimeMillis()}.jpg")
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -268,11 +324,11 @@ fun takePhoto(context: Context, imageCapture: ImageCapture, onDone: (Boolean) ->
         ContextCompat.getMainExecutor(context),
         object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                onDone(true)
+                onDone(output.savedUri)
             }
 
             override fun onError(exception: ImageCaptureException) {
-                onDone(false)
+                onDone(null)
             }
         }
     )
