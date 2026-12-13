@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.framesense.library.LibraryScreen
 import com.example.framesense.library.Pose
+import com.example.framesense.library.PoseDetailScreen
 import com.example.framesense.library.PoseRecorder
 import com.example.framesense.pose.detection.MediaPipePoseDetector
 import com.example.framesense.pose.detection.toPose
@@ -97,6 +99,8 @@ fun CameraScreen() {
     var frameAspect by remember { mutableStateOf(0.75f) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     var showLibrary by remember { mutableStateOf(true) }
+    var detailIndex by remember { mutableStateOf<Int?>(null) }
+
 
     if (hasPermission) {
         val imageCapture = remember { ImageCapture.Builder().build() }
@@ -177,26 +181,19 @@ fun CameraScreen() {
             }
 
 
-            Button(
-                onClick = { if (poses.isNotEmpty()) poseIndex = (poseIndex + 1) % poses.size },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(24.dp)
-            ) {
-                Text(target?.name ?: "No poses")
-            }
             Text(
                 text = when {
                     held -> "Held! Great"
                     isMatched -> "Hold it..."
                     match == null -> "Step into the frame"
-                    match.matched -> "Pose matched!"
                     else -> "Adjust: ${match.worstJoint} (${match.worstDiff.toInt()}° off)"
                 },
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
+                    .padding(top = 72.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             )
             Button(
                 onClick = {
@@ -255,8 +252,21 @@ fun CameraScreen() {
             }
             if (showLibrary) {
                 LibraryScreen(poses = poses) { index ->
-                    poseIndex = index
-                    showLibrary = false
+                    detailIndex = index
+                }
+            }
+
+            detailIndex?.let { i ->
+                poses.getOrNull(i)?.let { pose ->
+                    PoseDetailScreen(
+                        pose = pose,
+                        onUse = {
+                            poseIndex = i
+                            detailIndex = null
+                            showLibrary = false
+                        },
+                        onBack = { detailIndex = null }
+                    )
                 }
             }
         }
