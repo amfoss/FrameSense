@@ -1,5 +1,8 @@
 package com.example.framesense
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -59,6 +62,7 @@ import androidx.core.content.ContextCompat
 import com.example.framesense.library.LibraryScreen
 import com.example.framesense.library.Pose
 import com.example.framesense.library.PoseDetailScreen
+import com.example.framesense.library.PoseFitter
 import com.example.framesense.library.PoseRecorder
 import com.example.framesense.pose.detection.MediaPipePoseDetector
 import com.example.framesense.pose.detection.toPose
@@ -103,6 +107,8 @@ fun CameraScreen() {
     var detailIndex by remember { mutableStateOf<Int?>(null) }
 
 
+
+
     if (hasPermission) {
         val imageCapture = remember { ImageCapture.Builder().build() }
         val detector = remember {
@@ -111,6 +117,8 @@ fun CameraScreen() {
                 frameAspect = result.imageWidth.toFloat() / result.imageHeight
             }
         }
+
+
         DisposableEffect(Unit) { onDispose { detector.close() } }
         val poses = remember { PoseRepository(context).loadAll() }
         var poseIndex by remember { mutableStateOf(0) }
@@ -124,11 +132,31 @@ fun CameraScreen() {
         val isMatched = match?.matched == true
         var held by remember { mutableStateOf(false) }
         var countdown by remember { mutableStateOf<Int?>(null) }
+        val haptic = LocalHapticFeedback.current
+
+        // Back from the photo result -> try again
+        BackHandler(enabled = photoUri != null) {
+            photoUri = null
+            held = false
+        }
+        // Back from pose detail -> library
+        BackHandler(enabled = detailIndex != null) {
+            detailIndex = null
+        }
+        // Back from library -> start screen
+        BackHandler(enabled = !showHome && showLibrary && detailIndex == null && photoUri == null) {
+            showHome = true
+        }
+        // Back from camera -> library
+        BackHandler(enabled = !showHome && !showLibrary && photoUri == null) {
+            showLibrary = true
+        }
         var photoUri by remember { mutableStateOf<Uri?>(null) }
 
 // 1) when matched, wait 1 second, then mark as held
         LaunchedEffect(isMatched) {
             if (isMatched) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 delay(1000)
                 held = true
             } else {
@@ -161,9 +189,10 @@ fun CameraScreen() {
                 modifier = Modifier.fillMaxSize(),
                 imageCapture = imageCapture ,
                 onFrame = detector::detect
+
             )
             target?.let { pose ->
-                PoseOutline(pose = pose, modifier = Modifier.fillMaxSize())
+                PoseOutline(pose = PoseFitter.fit(pose, livePose, frameAspect, screenAspect), modifier = Modifier.fillMaxSize())
             }
             livePose?.let { pose ->
                 PoseOutline(
@@ -216,6 +245,7 @@ fun CameraScreen() {
             ) {
                 Text("Rec")
             }
+
             photoUri?.let { uri ->
                 Box(
                     modifier = Modifier
