@@ -28,6 +28,8 @@ fun PoseOutline(
     frameAspect: Float? = null
 ) {
     val color = if (matched) Green else White
+    // If some joints are not visible, don't draw a broken body
+    if (pose.points.size < 13) return
 
     Canvas(
         modifier = modifier.graphicsLayer(

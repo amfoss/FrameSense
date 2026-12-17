@@ -64,6 +64,7 @@ import com.example.framesense.library.Pose
 import com.example.framesense.library.PoseDetailScreen
 import com.example.framesense.library.PoseFitter
 import com.example.framesense.library.PoseRecorder
+import com.example.framesense.library.PoseSmoother
 import com.example.framesense.pose.detection.MediaPipePoseDetector
 import com.example.framesense.pose.detection.toPose
 import com.example.framesense.pose.overlay.PoseOutline
@@ -111,9 +112,10 @@ fun CameraScreen() {
 
     if (hasPermission) {
         val imageCapture = remember { ImageCapture.Builder().build() }
+        val smoother = remember { PoseSmoother() }
         val detector = remember {
             MediaPipePoseDetector(context) { result ->
-                livePose = result.people.firstOrNull()?.toPose()
+                livePose = smoother.smooth(result.people.firstOrNull()?.toPose())
                 frameAspect = result.imageWidth.toFloat() / result.imageHeight
             }
         }
@@ -151,7 +153,7 @@ fun CameraScreen() {
         BackHandler(enabled = !showHome && !showLibrary && photoUri == null) {
             showLibrary = true
         }
-        var photoUri by remember { mutableStateOf<Uri?>(null) }
+
 
 // 1) when matched, wait 1 second, then mark as held
         LaunchedEffect(isMatched) {
@@ -216,6 +218,7 @@ fun CameraScreen() {
                     held -> "Held! Great"
                     isMatched -> "Hold it..."
                     match == null -> "Step into the frame"
+                    match.worstJoint == null -> "Step back so your whole body is in the frame"
                     else -> "Adjust: ${match.worstJoint} (${match.worstDiff.toInt()}° off)"
                 },
                 color = Color.White,

@@ -33,15 +33,27 @@ object PoseMatcher {
     ): MatchResult {
         var worstJoint: String? = null
         var worst = 0f
+        var compared = 0
 
         for ((name, parts) in joints) {
+            // Skip joints we can't see on you or on the pose
+            if (!hasAll(target, parts) || !hasAll(live, parts)) continue
+            compared++
             val diff = abs(angle(target, parts, targetAspect) - angle(live, parts, liveAspect))
             if (diff > worst) {
                 worst = diff
                 worstJoint = name
             }
         }
+        // Too little of you is visible to judge the pose
+        if (compared < 6) return MatchResult(false, null, 0f)
         return MatchResult(worst <= tolerance, worstJoint, worst)
+    }
+
+    private fun hasAll(pose: Pose, parts: Triple<String, String, String>): Boolean {
+        return pose.points.containsKey(parts.first) &&
+                pose.points.containsKey(parts.second) &&
+                pose.points.containsKey(parts.third)
     }
 
     // The angle at the middle point, in degrees. The aspect fixes the
